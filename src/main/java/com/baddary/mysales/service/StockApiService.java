@@ -3,6 +3,7 @@ package com.baddary.mysales.service;
 import com.baddary.mysales.dto.StockDTO;
 import com.baddary.mysales.helper.Helper;
 import com.baddary.mysales.util.TokenStore;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import javafx.concurrent.Task;
@@ -39,13 +40,13 @@ public class StockApiService {
             @Override
             protected List<StockDTO> call() throws Exception {
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder()
-                        .uri(URI.create(BASE_URL + "/" + productId))
+                        .uri(URI.create(BASE_URL + "/id/" + productId))
                         .GET())
                         .build();
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
                     return objectMapper.readValue(response.body(),
-                            new com.fasterxml.jackson.core.type.TypeReference<List<StockDTO>>() {
+                            new TypeReference<List<StockDTO>>() {
                             });
                 }
                 throw Helper.getRelatedException(response);
@@ -59,14 +60,15 @@ public class StockApiService {
         return new Task<>() {
             @Override
             protected List<StockDTO> call() throws Exception {
+                String url = BASE_URL + "/by-product-name?productName=" + java.net.URLEncoder.encode(productName, "UTF-8");
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder()
-                        .uri(URI.create(BASE_URL + "/by-product-name?productName=" + productName))
+                        .uri(URI.create(url))
                         .GET())
                         .build();
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
                     return objectMapper.readValue(response.body(),
-                            new com.fasterxml.jackson.core.type.TypeReference<List<StockDTO>>() {
+                            new TypeReference<List<StockDTO>>() {
                             });
                 }
                 throw Helper.getRelatedException(response);
@@ -75,11 +77,11 @@ public class StockApiService {
     }
 
     // GET /stocks/by-product-expire?productId=...&expire=...
-    public Task<StockDTO> findStockByProductAndExpireAsync(long productId, LocalDate expire) {
+    public Task<StockDTO> findStockByProductAndExpireAndBatchAsync(long productId, LocalDate expire, String batch) {
         return new Task<>() {
             @Override
             protected StockDTO call() throws Exception {
-                String url = BASE_URL + "/by-product-expire?productId=" + productId + "&expire=" + expire.toString();
+                String url = BASE_URL + "/by-product-expire-batch?productId=" + productId + "&expire=" + expire.toString() + "&batch=" + java.net.URLEncoder.encode(batch, "UTF-8");
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder()
                         .uri(URI.create(url))
                         .GET())

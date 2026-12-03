@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.baddary.mysales.dto.CustomerDTO;
+import com.baddary.mysales.dto.PageResponse;
 import com.baddary.mysales.helper.Helper;
 import com.baddary.mysales.util.TokenStore;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -38,18 +39,18 @@ public class CustomerApiService {
     }
 
     // Fetch all customers
-    public Task<List<CustomerDTO>> findAllAsync() {
+    public Task<PageResponse<CustomerDTO>> findAllAsync(int page, int size) {
         return new Task<>() {
             @Override
-            protected List<CustomerDTO> call() throws Exception {
+            protected PageResponse<CustomerDTO> call() throws Exception {
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder())
-                        .uri(URI.create(BASE_URL))
+                        .uri(URI.create(BASE_URL + "?page=" + page + "&size=" + size))
                         .GET()
                         .build();
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
                     return objectMapper.readValue(response.body(),
-                            new com.fasterxml.jackson.core.type.TypeReference<List<CustomerDTO>>() {
+                            new TypeReference<PageResponse<CustomerDTO>>() {
                             });
                 }
                 throw Helper.getRelatedException(response);
@@ -57,20 +58,22 @@ public class CustomerApiService {
         };
     }
 
-    public Task<List<CustomerDTO>> searchByNameAndBalanceStatusAsync(String name, String balanceStatus) {
-        return new Task<List<CustomerDTO>>() {
+    public Task<PageResponse<CustomerDTO>> searchByNameAndBalanceStatusAsync(String name, String balanceStatus,
+            int page, int size) {
+        return new Task<PageResponse<CustomerDTO>>() {
 
             @Override
-            protected List<CustomerDTO> call() throws Exception {
+            protected PageResponse<CustomerDTO> call() throws Exception {
                 String url = BASE_URL + "/search-by-balance?name="
-                        + java.net.URLEncoder.encode(name, "UTF-8") + "&balanceStatus=" + balanceStatus;
+                        + java.net.URLEncoder.encode(name, "UTF-8") + "&balanceStatus=" + balanceStatus + "&page="
+                        + page + "&size=" + size;
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder())
                         .uri(URI.create(url))
                         .GET().build();
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
                     return objectMapper.readValue(response.body(),
-                            new com.fasterxml.jackson.core.type.TypeReference<List<CustomerDTO>>() {
+                            new TypeReference<PageResponse<CustomerDTO>>() {
                             });
                 }
                 throw Helper.getRelatedException(response);
@@ -103,11 +106,12 @@ public class CustomerApiService {
         };
     }
 
-    public Task<List<CustomerDTO>> searchByName(String name) {
+    public Task<PageResponse<CustomerDTO>> searchByName(String name, int page, int size) {
         return new Task<>() {
             @Override
-            protected List<CustomerDTO> call() throws Exception {
-                String url = BASE_URL + "/search?name=" + java.net.URLEncoder.encode(name, "UTF-8");
+            protected PageResponse<CustomerDTO> call() throws Exception {
+                String url = BASE_URL + "/search?name=" + java.net.URLEncoder.encode(name, "UTF-8") + "&page=" + page
+                        + "&size=" + size;
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder())
                         .uri(URI.create(url))
                         .GET()
@@ -115,7 +119,7 @@ public class CustomerApiService {
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
                     return objectMapper.readValue(response.body(),
-                            new com.fasterxml.jackson.core.type.TypeReference<List<CustomerDTO>>() {
+                            new TypeReference<PageResponse<CustomerDTO>>() {
                             });
                 }
                 throw Helper.getRelatedException(response);
@@ -173,8 +177,7 @@ public class CustomerApiService {
                         .GET()
                         .build();
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-                System.out.println("Response status: " + response.statusCode());
-                System.out.println("Response body: " + response.body());
+
                 if (response.statusCode() == 200) {
                     return objectMapper.readValue(response.body(), CustomerDTO.class);
                 }
@@ -189,15 +192,12 @@ public class CustomerApiService {
             @Override
             protected CustomerDTO call() throws Exception {
                 String json = objectMapper.writeValueAsString(customer);
-                System.out.println("Sending JSON: " + json);
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder())
                         .uri(URI.create(BASE_URL))
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(json))
                         .build();
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-                System.out.println("Response status: " + response.statusCode());
-                System.out.println("Response body: " + response.body());
                 if (response.statusCode() == 201) {
                     return objectMapper.readValue(response.body(), CustomerDTO.class);
                 }

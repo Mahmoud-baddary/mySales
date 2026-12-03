@@ -73,7 +73,7 @@ public class StockController {
                                 Helper.startTask(byIdAsync, ev -> {
                                         ProductDTO productDTO = byIdAsync.getValue();
                                         StockRow row = new StockRow();
-                                        row.setExpire(stockDTO.getExpire().toString());
+                                        row.setExpire(stockDTO.getExpireDate().toString());
                                         row.setPriceSU(stockDTO.getPriceSU());
                                         row.setUnit(productDTO.getGreatestUnit());
                                         row.setProductDTO(productDTO);

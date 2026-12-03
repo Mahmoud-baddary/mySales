@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.baddary.mysales.dto.CustomerDTO;
+import com.baddary.mysales.dto.PageResponse;
 import com.baddary.mysales.helper.Helper;
 import com.baddary.mysales.mapper.CustomerMapper;
 import com.baddary.mysales.mapper.PhoneMapper;
@@ -27,6 +28,12 @@ public class CustomerController {
     // LoggerFactory.getLogger(CustomerController.class);
     @FXML
     private Button btnAdd;
+    @FXML
+    private Button btnNext;
+    @FXML
+    private Button btnPrev;
+    @FXML
+    private Label lblPageInfo;
     @FXML
     private Button btnUpdate;
     @FXML
@@ -55,8 +62,12 @@ public class CustomerController {
     private final ObservableList<CustomerRow> customerRows = FXCollections.observableArrayList();
     private final CustomerApiService customerApiService = new CustomerApiService();
     private Stage stage;
+    private int currentPage = 0;
+    private int totalPages = 0;
+    private String searchName = null;
+    private static final int PAGE_SIZE = 10;
 
-    public void intialize(Stage stage){
+    public void intialize(Stage stage) {
         this.stage = stage;
         colPhoneNumber.setCellValueFactory(cellData -> cellData.getValue().numberProperty());
         colCustomerName.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
@@ -64,7 +75,7 @@ public class CustomerController {
         tblCustomer.setItems(customerRows);
 
         // get all customers from db and add them to customers of the table
-        loadAllCustomers();
+        loadPage(0, searchName);
         // formatter to prevent anything other than numbers
         TextFormatter<String> formatter = new TextFormatter<>(change -> {
             if (change.getControlNewText().matches("[\\d\\s\\-()]*")) {
@@ -103,24 +114,14 @@ public class CustomerController {
                 (observable, oldValue, newValue) -> {
                     Timeline debouncer = new Timeline(new KeyFrame(Duration.millis(300),
                             event -> {
-                                if (newValue == null || newValue.isBlank()) {
-                                    loadAllCustomers();
-                                    return;
-                                }
-                                Task<List<CustomerDTO>> task = customerApiService.searchByName(newValue);
-                                Helper.startTask(task, e -> {
-                                    List<CustomerDTO> dtos = task.getValue();
-                                    customerRows.clear();
-                                    customerRows.addAll(dtos.stream().map(CustomerMapper::toRow).toList());
-                                }, null, this.stage);
-
+                                searchName = newValue.trim();
+                                loadPage(0, searchName);
                             }));
                     debouncer.setCycleCount(1);
                     debouncer.play();
                 });
     }
 
-   
     public void handleAddPhone(ActionEvent event) {
         if (tfPhoneNumber.getText().isBlank())
             return;
@@ -140,13 +141,7 @@ public class CustomerController {
         clear();
     }
 
-    private void loadAllCustomers() {
-        Task<List<CustomerDTO>> task = customerApiService.findAllAsync();
-        Helper.startTask(task, event -> {
-            customerRows.clear();
-            customerRows.addAll(task.getValue().stream().map(CustomerMapper::toRow).toList());
-        }, null, this.stage);
-    }
+    
 
     public void handleAddCustomer(ActionEvent event) {
         if (isEmpty()) {
@@ -164,7 +159,7 @@ public class CustomerController {
         Helper.startTask(task, e -> {
             lblStatus.setText("Customer added successfully");
             clear();
-            loadAllCustomers(); // refresh the table
+            loadPage(0, searchName); // refresh the table
         }, null, this.stage);
 
     }
@@ -181,6 +176,9 @@ public class CustomerController {
         taAddress.clear();
         tfPhoneNumber.clear();
         tfCustomerId.clear();
+        tfSearchByName.clear();
+        searchName = null;
+        loadPage(0, searchName);
 
     }
 
@@ -201,12 +199,47 @@ public class CustomerController {
             Helper.startTask(task, e -> {
                 lblStatus.setText("Customer updated successfully");
                 clear();
-                loadAllCustomers();
+                loadPage(0, searchName);
             }, null, this.stage);
 
         } else {
             Helper.createAlertError("Error", "No customer is selected").show();
         }
+    }
+
+    @FXML
+    private void handlePrevPage(ActionEvent event) {
+        if (currentPage > 0) {
+            loadPage(currentPage - 1, searchName);
+        }
+    }
+
+    @FXML
+    private void handleNextPage(ActionEvent event) {
+        if (currentPage + 1 < totalPages) {
+            loadPage(currentPage + 1, searchName);
+        }
+    }
+
+    private void loadPage(int pageNumber, String searchName) {
+        Task<PageResponse<CustomerDTO>> task;
+        if (searchName != null && !searchName.isBlank()) {
+            task = customerApiService.searchByName(searchName, pageNumber, PAGE_SIZE);
+        } else {
+            task = customerApiService.findAllAsync(pageNumber, PAGE_SIZE);
+        }
+
+        Helper.startTask(task, event -> {
+            PageResponse<CustomerDTO> pageData = task.getValue();
+            List<CustomerDTO> customers = pageData.getContent();
+            customerRows.clear();
+            customerRows.addAll(customers.stream().map(CustomerMapper::toRow).toList());
+            int totalPages = pageData.getTotalPages();
+            currentPage = pageData.getNumber();
+            lblPageInfo.setText("Page " + (currentPage + 1) + " of " + totalPages);
+            btnPrev.setDisable(currentPage == 0);
+            btnNext.setDisable(currentPage + 1 >= totalPages);
+        }, null, this.stage);
     }
 
 }

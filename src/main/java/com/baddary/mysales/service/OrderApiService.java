@@ -4,12 +4,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.LocalDate;
-import java.util.List;
+
 
 import com.baddary.mysales.dto.OrderDTO;
 import com.baddary.mysales.dto.OrderSearchDTO;
-import com.baddary.mysales.enums.OrderType;
+import com.baddary.mysales.dto.PageResponse;
 import com.baddary.mysales.helper.Helper;
 import com.baddary.mysales.util.TokenStore;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -57,25 +56,22 @@ public class OrderApiService {
         };
     }
 
-    public Task<List<OrderDTO>> searchOrdersAsync(OrderSearchDTO dto) {
+    public Task<PageResponse<OrderDTO>> searchOrdersAsync(OrderSearchDTO dto, int page, int size) {
         return new Task<>() {
             @Override
-            protected List<OrderDTO> call() throws Exception {
+            protected PageResponse<OrderDTO> call() throws Exception {
                 // Build URL with optional parameters
-                StringBuilder urlBuilder = new StringBuilder(BASE_URL + "/search");
+                String url = BASE_URL + "/search" + "?page=" + page + "&size=" + size;
                 String json = objectMapper.writeValueAsString(dto);
 
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder()
-                        .uri(URI.create(urlBuilder.toString()))
+                        .uri(URI.create(url))
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(json)))
                         .build();
-                System.out.println(request);
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
-                    return objectMapper.readValue(response.body(),
-                            new TypeReference<List<OrderDTO>>() {
-                            });
+                   return objectMapper.readValue(response.body(), new TypeReference<PageResponse<OrderDTO>>() {});   
                 }
                 throw Helper.getRelatedException(response);
 
@@ -83,47 +79,7 @@ public class OrderApiService {
         };
     }
 
-    public Task<List<OrderDTO>> searchOrdersAsync(long customerId, LocalDate fromDate,
-            LocalDate toDate, OrderType orderType) {
-        return new Task<>() {
-            @Override
-            protected List<OrderDTO> call() throws Exception {
-                // Build URL with optional parameters
-                StringBuilder urlBuilder = new StringBuilder(BASE_URL + "/" + customerId + "/search?");
-                boolean first = true;
-                if (fromDate != null) {
-                    urlBuilder.append("fromDate=").append(fromDate);
-                    first = false;
-                }
-                if (toDate != null) {
-                    if (!first)
-                        urlBuilder.append("&");
-                    urlBuilder.append("toDate=").append(toDate);
-                    first = false;
-                }
-                if (orderType != null) {
-                    if (!first)
-                        urlBuilder.append("&");
-                    urlBuilder.append("orderType=").append(orderType);
-                }
-
-                HttpRequest request = addAuthHeader(HttpRequest.newBuilder()
-                        .uri(URI.create(urlBuilder.toString()))
-                        .GET())
-                        .build();
-                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() == 200) {
-                    return objectMapper.readValue(response.body(),
-                            new TypeReference<List<OrderDTO>>() {
-                            });
-                }
-                throw Helper.getRelatedException(response);
-
-            }
-        };
-    }
-
-    public Task<OrderDTO> findByIdAsync(long id) {
+    public Task<OrderDTO> findByIdAsync(Long id) {
         return new Task<>() {
             @Override
             protected OrderDTO call() throws Exception {

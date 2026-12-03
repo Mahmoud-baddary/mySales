@@ -391,7 +391,7 @@ public class SalesOrderController {
             }
             // update values of price and stock when expire change
             Task<StockDTO> stockByProductAndExpireAsync = stockApiService
-                    .findStockByProductAndExpireAsync(row.getProductId(), row.getExpireDate());
+                    .findStockByProductAndExpireAndBatchAsync(row.getProductId(), row.getExpireDate());
             Helper.startTask(stockByProductAndExpireAsync, e -> {
                 StockDTO stockDTO = stockByProductAndExpireAsync.getValue();
                 ;
@@ -415,7 +415,7 @@ public class SalesOrderController {
             Long id = event.getRowValue().getProductId();
             Task<List<StockDTO>> stocksAsync = stockApiService.findStocksAsync(id);
             Helper.startTask(stocksAsync, e -> {
-                stocksAsync.getValue().forEach(stock -> expires.add(stock.getExpire()));
+                stocksAsync.getValue().forEach(stock -> expires.add(stock.getExpireDate()));
             }, null, this.stage);
 
         });

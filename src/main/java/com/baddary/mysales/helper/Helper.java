@@ -20,10 +20,12 @@ import java.util.Objects;
 import java.util.Optional;
 
 import com.baddary.mysales.MainApplication;
+import com.baddary.mysales.exception.ForbiddenException;
 import com.baddary.mysales.exception.ResourceNotFoundException;
 import com.baddary.mysales.exception.UnauthorizedException;
 import com.baddary.mysales.util.TokenStore;
-
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class Helper {
 
@@ -164,17 +166,59 @@ public class Helper {
     }
 
     public static Exception getRelatedException(HttpResponse<String> response) {
-        String exceptionMessage = response.statusCode() + " " + response.body();
-        switch (response.statusCode()) {
-            case HttpURLConnection.HTTP_NOT_FOUND:
-                return new ResourceNotFoundException(exceptionMessage + "\n" + "Not Found");
-            case HttpURLConnection.HTTP_UNAUTHORIZED:
-                return new UnauthorizedException(exceptionMessage + "\n" + "Token expired or invalid");
-            case HttpURLConnection.HTTP_CONFLICT:
-                return new RuntimeException(exceptionMessage + "\n" + "There is another operation that conflict this operation please try again");
-            default:
-                return new RuntimeException("HTTP " + response.statusCode() + response.body());
+        String cleanMessage = extractErrorMessage(response.body());
 
+        switch (response.statusCode()) {
+            case HttpURLConnection.HTTP_NOT_FOUND: // 404
+                return new ResourceNotFoundException(cleanMessage);
+
+            case HttpURLConnection.HTTP_UNAUTHORIZED: // 401
+                return new UnauthorizedException(cleanMessage);
+
+            case HttpURLConnection.HTTP_FORBIDDEN: // 403
+                return new ForbiddenException(cleanMessage);
+
+            case HttpURLConnection.HTTP_CONFLICT: // 409
+                return new RuntimeException(cleanMessage);
+
+            case HttpURLConnection.HTTP_BAD_REQUEST: // 400 (Validation errors)
+                return new IllegalArgumentException(cleanMessage);
+
+            default:
+                // For 500 errors, log the full body for debugging, but show a generic message
+                System.err.println("Server Error Body: " + response.body());
+                return new RuntimeException("Server error: " + response.statusCode());
+        }
+    }
+
+    // Helper method to safely extract the message from our API's JSON
+    private static String extractErrorMessage(String responseBody) {
+        if (responseBody == null || responseBody.isBlank()) {
+            return "Unknown server error occurred.";
+        }
+
+        try {
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode rootNode = mapper.readTree(responseBody);
+
+            // Check for {"error": "..."} (our standard exception handler)
+            if (rootNode.has("error")) {
+                return rootNode.get("error").asText();
+            }
+
+            // Check for {"errors": ["...", "..."]} (our validation exception handler)
+            if (rootNode.has("errors")) {
+                StringBuilder errors = new StringBuilder("Validation failed: ");
+                for (JsonNode error : rootNode.get("errors")) {
+                    errors.append(error.asText()).append(" ");
+                }
+                return errors.toString().trim();
+            }
+
+            return responseBody; // Fallback if it's not the JSON we expect
+        } catch (Exception e) {
+            // If it's not valid JSON, just return the raw string
+            return responseBody;
         }
     }
 

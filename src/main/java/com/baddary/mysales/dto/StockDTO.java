@@ -5,7 +5,7 @@ import java.time.LocalDate;
 public class StockDTO {
     private Long id;
     private Long productId;
-    private LocalDate expire;
+    private LocalDate expireDate;
     private double quantitySU;
     private String batch;
     private double priceSU;
@@ -26,12 +26,12 @@ public class StockDTO {
         this.productId = productId;
     }
 
-    public LocalDate getExpire() {
-        return expire;
+    public LocalDate getExpireDate() {
+        return expireDate;
     }
 
-    public void setExpire(LocalDate expire) {
-        this.expire = expire;
+    public void setExpireDate(LocalDate expire) {
+        this.expireDate = expire;
     }
 
     public double getQuantitySU() {

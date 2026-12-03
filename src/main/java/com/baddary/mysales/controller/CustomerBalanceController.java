@@ -2,6 +2,7 @@ package com.baddary.mysales.controller;
 
 import com.baddary.mysales.MainApplication;
 import com.baddary.mysales.dto.CustomerDTO;
+import com.baddary.mysales.dto.PageResponse;
 import com.baddary.mysales.enums.CustomerStatus;
 
 import java.io.IOException;
@@ -12,6 +13,9 @@ import com.baddary.mysales.mapper.CustomerMapper;
 import com.baddary.mysales.row.CustomerBalanceRow;
 import com.baddary.mysales.service.CustomerApiService;
 
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
@@ -32,6 +36,12 @@ import javafx.scene.control.Label;
 public class CustomerBalanceController {
     @FXML
     private TextField tfSearch;
+    @FXML
+    private Label lblPageInfo;
+    @FXML
+    private Button btnPrev;
+    @FXML
+    private Button btnNext;
     @FXML
     private ComboBox<String> cbFilter;
     @FXML
@@ -58,33 +68,45 @@ public class CustomerBalanceController {
     private final CustomerApiService customerApiService = new CustomerApiService();
     private final ObservableList<CustomerBalanceRow> customerRows = FXCollections.observableArrayList();
     private Stage stage;
+    private IntegerProperty currentPage = new SimpleIntegerProperty(0);
+    private IntegerProperty totalPages = new SimpleIntegerProperty(0);
+    private static final int PAGE_SIZE = 10;
 
     public void initialize(Stage stage) {
         this.stage = stage;
-        // set columns
+        setUpColumns();
+        // Disable settle button if no selection
+        btnSettle.disableProperty().bind(tblCustomers.getSelectionModel().selectedItemProperty().isNull());
+        cbFilter.getItems().addAll("ALL", CustomerStatus.OWES.name(),
+                CustomerStatus.DESERVES.name(), CustomerStatus.SETTLED.name());
+        cbFilter.getSelectionModel().select("ALL");
+        btnPrev.disableProperty().bind(currentPage.lessThanOrEqualTo(0));
+        btnNext.disableProperty().bind(currentPage.greaterThanOrEqualTo(totalPages.subtract(1)));
+        lblPageInfo.textProperty().bind(
+                Bindings.concat("Page ", currentPage.add(1), " of ", Bindings.max(totalPages, 1)));
+    }
+
+    private void setUpColumns() {
         colId.setCellValueFactory(cellData -> cellData.getValue().idProperty());
         colName.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
         colBalance.setCellValueFactory(cellData -> cellData.getValue().balanceProperty());
         colStatus.setCellValueFactory(cellData -> cellData.getValue().statusProperty());
         tblCustomers.setItems(customerRows);
-        // Disable settle button if no selection
-        btnSettle.disableProperty().bind(tblCustomers.getSelectionModel().selectedItemProperty().isNull());
-        loadAllCustomers();
-        cbFilter.getItems().addAll("ALL", CustomerStatus.OWES.name(),
-                CustomerStatus.DESERVES.name(), CustomerStatus.SETTLED.name());
-        cbFilter.getSelectionModel().select("ALL");
-
     }
 
     @FXML
     private void handleSearch(ActionEvent event) {
         String name = tfSearch.getText().trim();
         String status = cbFilter.getValue();
-        Task<List<CustomerDTO>> searchAsync = customerApiService.searchByNameAndBalanceStatusAsync(name, status);
+        Task<PageResponse<CustomerDTO>> searchAsync = customerApiService.searchByNameAndBalanceStatusAsync(name, status,
+                currentPage.get(), PAGE_SIZE);
         Helper.startTask(searchAsync, e -> {
-            List<CustomerDTO> customers = searchAsync.getValue();
+            PageResponse<CustomerDTO> pageData = searchAsync.getValue();
+            List<CustomerDTO> customers = pageData.getContent();
             customerRows.clear();
             customerRows.addAll(customers.stream().map(CustomerMapper::toBalanceRow).toList());
+            totalPages.set(pageData.getTotalPages());
+            currentPage.set(pageData.getNumber());
         }, null, this.stage);
     }
 
@@ -92,7 +114,8 @@ public class CustomerBalanceController {
     private void handleReset(ActionEvent event) {
         tfSearch.clear();
         cbFilter.getSelectionModel().select("ALL");
-        loadAllCustomers();
+        currentPage.set(0);
+        totalPages.set(0);
     }
 
     @FXML
@@ -102,7 +125,7 @@ public class CustomerBalanceController {
             lblStatus.setText("No customer selected.");
             return;
         }
-        //showSettleDialog(selected);
+        // showSettleDialog(selected);
         if (selected.getStatus().equals(CustomerStatus.SETTLED.name())) {
             Helper.createAlertInfo("No Action needed", "The balance of this customer is SELTTLED");
             return;
@@ -110,7 +133,7 @@ public class CustomerBalanceController {
         showBalanceDetails(selected);
     }
 
-    private void showBalanceDetails(CustomerBalanceRow selected) throws IOException{
+    private void showBalanceDetails(CustomerBalanceRow selected) throws IOException {
         FXMLLoader loader = new FXMLLoader(MainApplication.class.getResource("settle_customer_balance.fxml"));
         Parent root = loader.load();
         Stage stage1 = new Stage();
@@ -124,64 +147,27 @@ public class CustomerBalanceController {
         stage1.setScene(scene);
         stage1.setMinHeight(500);
         stage1.setMinWidth(700);
-        //stage1.sizeToScene();
+        // stage1.sizeToScene();
         stage1.show();
     }
-
-    
 
     @FXML
     private void handleRefresh(ActionEvent event) {
     }
 
-    private void loadAllCustomers() {
-        Task<List<CustomerDTO>> allAsync = customerApiService.findAllAsync();
-        Helper.startTask(allAsync, event -> {
-            customerRows.clear();
-            customerRows.addAll(allAsync.getValue().stream().map(CustomerMapper::toBalanceRow).toList());
-        }, null, this.stage);
-
+    @FXML
+    private void handlePrev(ActionEvent event) {
+        if (currentPage.get() > 0) {
+            currentPage.set(currentPage.get() - 1);
+            handleSearch(event);
+        }
     }
 
-    // private void showSettleDialog(CustomerBalanceRow selected) {
-    //     double balance = Math.abs(selected.getBalance());
-    //     String labelText;
-    //     if (selected.getStatus().equals(CustomerStatus.OWES.name())) {
-    //         labelText = "Customer owes you " + balance + ". How much do you want to receive?";
-    //     } else if (selected.getStatus().equals(CustomerStatus.DESERVES.name())) {
-    //         labelText = "You owe customer " + balance + ". How much do you want to pay?";
-    //     } else {
-    //         Helper.createAlertInfo("Zero Balance", "This customer's balance is already settled.").show();
-    //         return;
-    //     }
-
-    //     // Use TextInputDialog for amount input
-    //     TextInputDialog dialog = new TextInputDialog(String.valueOf(balance));
-    //     dialog.setTitle("Settle Balance");
-    //     dialog.setHeaderText(labelText);
-    //     dialog.setContentText("Amount:");
-    //     Optional<String> result = dialog.showAndWait();
-    //     result.ifPresent(input -> {
-    //         try {
-    //             double amount = Double.parseDouble(input.trim());
-    //             if (amount <= 0) {
-    //                 Helper.createAlertError("Error", "Amount must be positive.").show();
-    //                 return;
-    //             }
-    //             // Ensure amount does not exceed absolute balance (optional)
-    //             if (amount > balance) {
-    //                 Helper.createAlertError("Error", "Amount cannot exceed the balance.").show();
-    //                 return;
-    //             }
-    //             // Call API to update customer balance
-    //             Task<CustomerDTO> settleBalanceTask = customerApiService.settleCustomerBalanceAsync(selected.getId(), amount);
-    //             Helper.startTask(settleBalanceTask, e->{
-    //                 loadAllCustomers();
-    //             }, null, this.stage);
-    //         } catch (NumberFormatException e) {
-    //             Helper.createAlertError("Error", "Invalid amount entered.").show();
-    //         }
-    //     });
-    // }
-
+    @FXML
+    private void handleNext(ActionEvent event) {
+        if (currentPage.get() + 1 < totalPages.get()) {
+            currentPage.set(currentPage.get() + 1);
+            handleSearch(event);
+        }
+    }
 }

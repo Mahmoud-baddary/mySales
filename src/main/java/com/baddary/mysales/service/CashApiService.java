@@ -7,7 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
-import com.baddary.mysales.exception.UnauthorizedException;
+import com.baddary.mysales.helper.Helper;
 import com.baddary.mysales.util.TokenStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -40,21 +40,18 @@ public class CashApiService {
             protected Void call() throws Exception {
                 // ✅ Send just the number as a string (e.g., "150.75")
                 String json = amount.toPlainString();
-                
+
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder())
                         .uri(URI.create(BASE_URL + "/deposit"))
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(json))
                         .build();
-                        
+
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == HttpURLConnection.HTTP_OK) {
                     return null;
                 }
-                if (response.statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED) {
-                    throw new UnauthorizedException("Token expired or invalid");
-                }
-                throw new RuntimeException("Deposit failed: " + response.statusCode() + response.body());
+                throw Helper.getRelatedException(response);
             }
         };
     }
@@ -66,21 +63,18 @@ public class CashApiService {
             protected Void call() throws Exception {
                 // ✅ Send just the number as a string
                 String json = amount.toPlainString();
-                
+
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder())
                         .uri(URI.create(BASE_URL + "/receive"))
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(json))
                         .build();
-                        
+
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == HttpURLConnection.HTTP_OK) {
                     return null;
                 }
-                if (response.statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED) {
-                    throw new UnauthorizedException("Token expired or invalid");
-                }
-                throw new RuntimeException("Receiving failed: " + response.statusCode() + response.body());
+                throw Helper.getRelatedException(response);
             }
         };
     }
@@ -97,10 +91,7 @@ public class CashApiService {
                 if (response.statusCode() == HttpURLConnection.HTTP_OK) {
                     return objectMapper.readValue(response.body(), BigDecimal.class);
                 }
-                if (response.statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED) {
-                    throw new UnauthorizedException("Token expired or invalid");
-                }
-                throw new RuntimeException("Data request failed: " + response.statusCode() + response.body());
+                throw Helper.getRelatedException(response);
             }
         };
     }
@@ -117,10 +108,8 @@ public class CashApiService {
                 if (response.statusCode() == HttpURLConnection.HTTP_OK) {
                     return objectMapper.readValue(response.body(), BigDecimal.class);
                 }
-                if (response.statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED) {
-                    throw new UnauthorizedException("Token expired or invalid");
-                }
-                throw new RuntimeException("Data request failed: " + response.statusCode() + response.body());
+                throw Helper.getRelatedException(response);
+
             }
         };
     }

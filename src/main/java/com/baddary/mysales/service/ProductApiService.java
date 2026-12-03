@@ -1,8 +1,10 @@
 package com.baddary.mysales.service;
 
+import com.baddary.mysales.dto.PageResponse;
 import com.baddary.mysales.dto.ProductDTO;
 import com.baddary.mysales.helper.Helper;
 import com.baddary.mysales.util.TokenStore;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import javafx.concurrent.Task;
@@ -11,7 +13,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.List;
 
 public class ProductApiService {
     private static final String BASE_URL = "http://localhost:8080/products";
@@ -33,18 +34,18 @@ public class ProductApiService {
     }
 
     // GET /products
-    public Task<List<ProductDTO>> findAllAsync() {
+    public Task<PageResponse<ProductDTO>> findAllAsync(int page, int size) {
         return new Task<>() {
             @Override
-            protected List<ProductDTO> call() throws Exception {
+            protected PageResponse<ProductDTO> call() throws Exception {
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder()
-                        .uri(URI.create(BASE_URL))
+                        .uri(URI.create(BASE_URL + "?page=" + page + "&size=" + size))
                         .GET())
                         .build();
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
                     return objectMapper.readValue(response.body(),
-                            new com.fasterxml.jackson.core.type.TypeReference<List<ProductDTO>>() {
+                            new TypeReference<PageResponse<ProductDTO>>() {
                             });
                 }
                 throw Helper.getRelatedException(response);
@@ -53,19 +54,19 @@ public class ProductApiService {
     }
 
     // GET /products/search?name=xxx
-    public Task<List<ProductDTO>> searchByNameAsync(String name) {
+    public Task<PageResponse<ProductDTO>> searchByNameAsync(String name, int page, int size) {
         return new Task<>() {
             @Override
-            protected List<ProductDTO> call() throws Exception {
-                String url = BASE_URL + "/search?name=" + java.net.URLEncoder.encode(name, "UTF-8");
-                HttpRequest request = addAuthHeader(HttpRequest.newBuilder()
+            protected PageResponse<ProductDTO> call() throws Exception {
+                String url = BASE_URL + "/search?name=" + java.net.URLEncoder.encode(name, "UTF-8") + "&page=" + page + "&size=" + size;
+                HttpRequest request = addAuthHeader(HttpRequest.newBuilder())
                         .uri(URI.create(url))
-                        .GET())
+                        .GET()
                         .build();
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() == 200) {
                     return objectMapper.readValue(response.body(),
-                            new com.fasterxml.jackson.core.type.TypeReference<List<ProductDTO>>() {
+                            new TypeReference<PageResponse<ProductDTO>>() {
                             });
                 }
                 throw Helper.getRelatedException(response);
@@ -116,7 +117,6 @@ public class ProductApiService {
             @Override
             protected ProductDTO call() throws Exception {
                 String json = objectMapper.writeValueAsString(product);
-                System.out.println("Sending product JSON: " + json);
                 HttpRequest request = addAuthHeader(HttpRequest.newBuilder()
                         .uri(URI.create(BASE_URL))
                         .header("Content-Type", "application/json")

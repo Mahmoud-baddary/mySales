@@ -2,6 +2,8 @@ package com.baddary.mysales.controller;
 
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
@@ -17,6 +19,7 @@ import javafx.util.converter.NumberStringConverter;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.baddary.mysales.dto.PageResponse;
 import com.baddary.mysales.dto.ProductDTO;
 import com.baddary.mysales.dto.StockDTO;
 import com.baddary.mysales.helper.Helper;
@@ -56,6 +59,9 @@ public class SalesAddProductController {
     private final ProductApiService productApiService = new ProductApiService();
     private final StockApiService stockApiService = new StockApiService();
     private Stage stage;
+    private IntegerProperty currentPage = new SimpleIntegerProperty(0);
+    private IntegerProperty totalPages = new SimpleIntegerProperty(0);
+    private final int PAGE_SIZE = 10;
 
     @FXML
     private Label lblStatus;
@@ -81,12 +87,14 @@ public class SalesAddProductController {
                 if (newValue.isBlank()) {
                     return;
                 }
-                Task<List<ProductDTO>> searchByNameAsync = productApiService.searchByNameAsync(newValue);
+                Task<PageResponse<ProductDTO>> searchByNameAsync = productApiService.searchByNameAsync(newValue, currentPage.get(), PAGE_SIZE);
                 ;
                 Helper.startTask(searchByNameAsync, e -> {
-                    List<ProductDTO> productDTOs = searchByNameAsync.getValue();
+                    PageResponse<ProductDTO> pageResponse = searchByNameAsync.getValue();
+                    List<ProductDTO> productDTOs = pageResponse.getContent();
                     listSearchResult.getItems().clear();
                     listSearchResult.getItems().addAll(productDTOs.stream().map(ProductMapper::toRow).toList());
+                    totalPages.set(pageResponse.getTotalPages());
                 }, null, this.stage);
 
             }));
@@ -138,7 +146,7 @@ public class SalesAddProductController {
                                 List<StockDTO> stockDTOs = stocksAsync.getValue();
                                 if (!stockDTOs.isEmpty()) {
                                     stockDTOs.forEach(stock -> {
-                                        expires.add(stock.getExpire());
+                                        expires.add(stock.getExpireDate());
                                     });
                                     cbExpireDate.getSelectionModel().selectFirst();
                                     saleRow.setProductId(dto.getId());
@@ -173,7 +181,7 @@ public class SalesAddProductController {
                 ProductDTO dto = byIdAsync.getValue();
 
                 Task<StockDTO> stockByProductAndExpireAsync = stockApiService
-                        .findStockByProductAndExpireAsync(dto.getId(), newValue);
+                        .findStockByProductAndExpireAndBatchAsync(dto.getId(), newValue, saleRow.getBatch());
                 Helper.startTask(stockByProductAndExpireAsync, ev -> {
                     StockDTO stock = stockByProductAndExpireAsync.getValue();
                     saleRow.setBatch(stock.getBatch());
